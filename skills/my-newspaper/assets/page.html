@@ -1,0 +1,318 @@
+<!doctype html>
+<!--
+  One printed page. Everything is in this file: no downloads, no web fonts.
+  In the <html> tag:
+    data-paper  "a4" or "letter"
+    data-type   "normal" (10 to 12 pt) or "large" (13.5 to 17 pt, for reading without glasses)
+    data-min    smallest type in pt this reader can read, also for source lines, the source list and the note. "0" is the usual size
+    data-look   "loud" or "calm" (same text, other layout)
+    data-gift   "yes" for a page somebody gives away: colour and a pattern band, source lines without
+                labels. What rests on one source is then only in the source list, for the giver.
+    data-strip  empty space in mm at the bottom, for writing by hand
+    data-back   "yes" prints the source list on the back. Otherwise it is only on screen.
+    data-labels the start of each source line: normal | all from one source | several facts, one source
+                each | some facts with one source | heading in the source list for facts with one source
+    data-bar    the words in the black bar on screen, in this order: fits | too long, cut words |
+                something is too wide | Print | Other look | the printing hint
+  Replace every [[...]]. Delete an <article> you do not need. Keep class names, data-slot and data-claims.
+  data-claims lists the ids from claims.json that the article uses. newspaper.py fills each
+  <p class="src"> from them, for example: <b>One source:</b> <b>3</b> Fenby Library, 2 May
+  The band: change the two colours in "gift" below and redraw the small motif to suit the paper.
+  The script at the end picks the largest type that fits on the sheet.
+-->
+<html lang="en" data-paper="a4" data-type="normal" data-look="calm" data-min="0" data-gift="no" data-strip="0" data-back="no"
+  data-labels="Sources|One source|One source for each fact|Partly one source|These facts rest on one source"
+  data-bar="Fits on one page|Too long for one page, cut some words|Something is too wide, look for a long word|Print|Other look|Print at 100 %, without headers and footers. The preview must show 1 page.">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>[[Paper name, date]]</title>
+<style>
+  :root { --w: 210mm; --h: 297mm; --pad: 14mm; --gap: 6mm; --t: 10.25; --lh: 1.34; --big: 3.2; --mid: 1.4; --min: 8.5pt; --floor: 0pt; --strip: 0mm; --ink: #000; }
+  html[data-paper="letter"] { --w: 215.9mm; --h: 279.4mm; }
+  html[data-type="large"] { --t: 13.5; --lh: 1.3; --big: 2.1; --mid: 1.25; --min: 12pt; }
+  html[data-gift="yes"] { --ink: #1d3b63; --ink-light: #8fa6c4; }
+  @page { margin: 0; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #d8d8d4; color: #000; -webkit-text-size-adjust: none; text-size-adjust: none; }
+  body {
+    font-family: Charter, "Bitstream Charter", "Iowan Old Style", Cambria, Georgia, "Noto Serif", "Liberation Serif", serif;
+    font-size: calc(var(--t) * 1pt); line-height: var(--lh); padding-top: 48px;
+    hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 8 4 3;
+  }
+  a { color: inherit; text-decoration: none; }
+  ul, ol { list-style: none; }
+
+  .sheet {
+    width: var(--w); height: var(--h); padding: 11mm var(--pad) 11mm; margin: 8mm auto; background: #fff;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 4mm;
+  }
+
+  /* Masthead */
+  .masthead { border-bottom: 3pt solid #000; padding-bottom: 2mm; }
+  .masthead h1 { font-size: 32pt; line-height: 1; letter-spacing: -.02em; font-weight: 900; hyphens: none; color: var(--ink); }
+  .masthead p { display: flex; justify-content: space-between; gap: 6mm; font-size: max(var(--min), .75em); margin-top: 2mm; }
+  .band { display: none; width: 100%; height: 5mm; margin-top: 2mm; }
+  html[data-gift="yes"] .band { display: block; }
+
+  /* Every item */
+  h2, h3 { hyphens: manual; text-wrap: balance; line-height: 1.08; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+  h3 { font-size: calc(var(--mid) * 1em); margin-bottom: 1.4mm; }
+  .verdict {
+    font: 700 max(var(--floor), var(--min) * .8, .74em)/1 "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+    letter-spacing: .05em; text-transform: uppercase; margin-bottom: 1.8mm;
+  }
+  .body p + p { text-indent: 1em; }
+  .body p.foryou { margin-top: 1.4mm; font-weight: 700; text-indent: 0; }
+  .src { font-size: max(var(--min), .76em); line-height: 1.25; margin-top: 1.4mm; hyphens: none; }
+  .src em { font-style: inherit; white-space: nowrap; }
+  .box li { border-top: .5pt solid #000; padding: .9mm 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { border-top: .5pt solid #000; padding: .8mm 1mm .8mm 0; text-align: left; vertical-align: top; }
+
+  /* The lead */
+  .lead h2 { font-size: calc(var(--big) * 1em); line-height: 1; margin-bottom: 2.5mm; letter-spacing: -.025em; text-wrap: wrap; }
+  .standfirst { font-size: 1.2em; line-height: 1.28; margin-bottom: 3mm; hyphens: none; }
+  .lead .body { columns: 3; column-gap: var(--gap); orphans: 2; widows: 2; }
+
+  /* Look "loud": one big story across the page, the rest in rows below */
+  .page { display: flex; flex-direction: column; justify-content: space-between; gap: 4.5mm; flex: 1; }
+  .shorts, .extras { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); border-top: 1.5pt solid #000; padding-top: 2.5mm; }
+  .shorts > article { position: relative; }
+  .shorts > article + article::before { content: ""; position: absolute; left: calc(var(--gap) / -2); top: 0; bottom: 0; border-left: .5pt solid #000; }
+
+  /* Look "calm": quiet headline */
+  html[data-look="calm"] .masthead { text-align: center; border-bottom: .75pt solid #000; }
+  html[data-look="calm"] .masthead h1 { font-weight: 500; letter-spacing: 0; }
+  html[data-look="calm"] .masthead p { border-top: .75pt solid #000; padding-top: 1.5mm; }
+  html[data-look="calm"] h2, html[data-look="calm"] h3 { font-weight: 600; }
+  html[data-look="calm"] .lead h2 { font-size: calc(var(--big) * .8em); line-height: 1.06; letter-spacing: -.01em; margin-bottom: 3mm; text-wrap: balance; }
+  html[data-look="calm"] .shorts, html[data-look="calm"] .extras { border-top-width: .5pt; }
+  /* Calm in normal type: lead and extras left, short stories in a column right */
+  html[data-look="calm"]:not([data-type="large"]) .page { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: auto 1fr; gap: 5mm calc(var(--gap) + 2mm); }
+  html[data-look="calm"]:not([data-type="large"]) .lead { grid-column: 1; grid-row: 1; }
+  html[data-look="calm"]:not([data-type="large"]) .lead .body { columns: 2; }
+  html[data-look="calm"]:not([data-type="large"]) .extras { grid-column: 1; grid-row: 2; align-content: start; }
+  html[data-look="calm"]:not([data-type="large"]) .shorts {
+    grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; justify-content: flex-start; gap: 5mm;
+    border-top: 0; padding-top: 0; border-left: .5pt solid #000; padding-left: 4mm;
+  }
+  html[data-look="calm"]:not([data-type="large"]) .shorts > article + article { border-top: .5pt solid #000; padding-top: 3mm; }
+  html[data-look="calm"]:not([data-type="large"]) .shorts > article + article::before { display: none; }
+
+  /* Large type: every story runs across the page, one below the other. Long lines waste the least room. */
+  html[data-type="large"] { --pad: 12mm; }
+  html[data-type="large"] .page { gap: 3.5mm; }
+  html[data-type="large"] .lead .body { columns: 1; }
+  html[data-type="large"] .shorts, html[data-type="large"] .extras { display: contents; }
+  html[data-type="large"] .shorts > article, html[data-type="large"] .extras > article { border-top: .5pt solid var(--ink); padding-top: 2.5mm; }
+  html[data-type="large"] .shorts > article::before { display: none; }
+  html[data-type="large"] .standfirst, html[data-type="large"] .verdict { display: none; }
+  html[data-type="large"] .lead h2 { margin-bottom: 1.5mm; }
+  /* The last line of a story, "For you" and the source share a line */
+  html[data-type="large"] div.body, html[data-type="large"] div.body > p:last-child, html[data-type="large"] div.body > p:has(+ .foryou:last-child),
+  html[data-type="large"] div.body + .src { display: inline; }
+  html[data-type="large"] div.body + .src { font-style: italic; }
+
+  .note { border-top: .5pt solid #000; padding-top: 1.5mm; font-size: max(var(--min), .72em); line-height: 1.3; }
+  .note:empty { display: none; }
+  html[data-gift="yes"] .note { border: 0; padding: 0; font-size: max(var(--floor), 9pt); text-align: right; }
+  .strip { flex: none; height: var(--strip); border-top: .5pt solid var(--ink); }
+  html[data-strip="0"] .strip { display: none; }
+
+  /* The source list */
+  .sources { justify-content: flex-start; height: auto; min-height: var(--h); font-size: max(var(--floor), 10.5pt); }
+  .sources h2 { font-size: max(var(--floor), 20pt); }
+  .sources h3 { font-size: max(var(--floor), 12pt); margin: 2mm 0 1mm; }
+  .one-source { font-size: var(--list, 9pt); line-height: 1.32; hyphens: none; }
+  .source-list { columns: 2; column-gap: 8mm; font-size: var(--list, 9pt); line-height: 1.32; hyphens: none; counter-reset: s; }
+  .source-list li { counter-increment: s; padding-left: max(6mm, 1.4em); position: relative; margin-bottom: 2.2mm; break-inside: avoid; }
+  .source-list li::before { content: counter(s); position: absolute; left: 0; font-weight: 700; }
+  .source-list a { overflow-wrap: anywhere; }
+
+  /* Screen only */
+  #fit { position: fixed; z-index: 9; top: 0; left: 0; right: 0; padding: 8px 14px; background: #000; color: #fff; font: 14px/1.4 Arial, sans-serif; display: flex; gap: 16px; align-items: center; hyphens: none; }
+  #fit button { font: inherit; padding: 4px 12px; cursor: pointer; white-space: nowrap; }
+
+  /* One sheet of paper. The front is 2 mm shorter than the paper, so rounding never starts a second sheet. */
+  @media print {
+    html { background: #fff; } body { padding: 0; } #fit { display: none; }
+    .sheet { margin: 0; break-inside: avoid; }
+    #front { height: calc(var(--h) - 2mm); }
+    #sources { display: none; }
+    html[data-back="yes"] #sources { display: flex; min-height: 0; break-before: page; }
+  }
+</style>
+</head>
+<body>
+
+<section class="sheet" id="front">
+  <header class="masthead">
+    <h1>[[Paper name]]</h1>
+    <svg class="band" aria-hidden="true"><defs><pattern id="motif" width="26" height="19" patternUnits="userSpaceOnUse">
+      <g style="fill: var(--ink)"><ellipse cx="13" cy="4.5" rx="2" ry="3.5"/><ellipse cx="13" cy="14.5" rx="2" ry="3.5"/><ellipse cx="8" cy="9.5" rx="3.5" ry="2"/><ellipse cx="18" cy="9.5" rx="3.5" ry="2"/></g>
+      <g style="fill: var(--ink-light)"><circle cx="13" cy="9.5" r="1.5"/><circle cx="0" cy="9.5" r="1.8"/><circle cx="26" cy="9.5" r="1.8"/></g>
+    </pattern></defs><rect width="100%" height="19" fill="url(#motif)"/></svg>
+    <p><span>[[Weekday, date they read it]]</span><span>[[What this paper is about, in five words]]</span></p>
+  </header>
+
+  <main class="page">
+    <article class="lead" data-claims="">
+      <!-- normal type only -->
+      <p class="verdict">[[Topic or verdict]]</p>
+      <!-- end -->
+      <h2>[[What happened]]</h2>
+      <!-- normal type only -->
+      <p class="standfirst" data-slot="standfirst">[[Why it touches this reader, one sentence]]</p>
+      <!-- end -->
+      <div class="body" data-slot="lead">
+        <p>[[The news and when it happened, plainly]]</p>
+        <p>[[How it works or why it happened, so that the reader could explain it to someone]]</p>
+        <p><b>[[Not known yet:]]</b> [[what is open]]</p>
+        <p class="foryou">[[For you: one thing to do, check, ask or tell]]</p>
+      </div>
+      <p class="src"></p>
+    </article>
+
+    <div class="shorts">
+      <article data-claims="">
+        <!-- normal type only -->
+        <p class="verdict">[[Topic or verdict]]</p>
+        <!-- end -->
+        <h3>[[Headline]]</h3>
+        <div class="body" data-slot="short">
+          <p>[[What happened and when. Then the how or why behind it]]</p>
+          <p class="foryou">[[For you: ...]]</p>
+        </div>
+        <p class="src"></p>
+      </article>
+      <article data-claims="">
+        <!-- normal type only -->
+        <p class="verdict">[[Topic or verdict]]</p>
+        <!-- end -->
+        <h3>[[Headline]]</h3>
+        <div class="body" data-slot="short">
+          <p>[[What happened and when. Then the how or why behind it]]</p>
+          <p class="foryou">[[For you: ...]]</p>
+        </div>
+        <p class="src"></p>
+      </article>
+      <!-- normal type only -->
+      <article data-claims="">
+        <p class="verdict">[[Topic or verdict]]</p>
+        <h3>[[Headline]]</h3>
+        <div class="body" data-slot="short">
+          <p>[[What happened and when. Then the how or why behind it]]</p>
+          <p class="foryou">[[For you: ...]]</p>
+        </div>
+        <p class="src"></p>
+      </article>
+      <!-- end -->
+    </div>
+
+    <div class="extras">
+      <!-- normal type only -->
+      <article class="box" data-claims="">
+        <p class="verdict">[[Useful box, for example: Coming up]]</p>
+        <h3>[[Headline]]</h3>
+        <ul class="body" data-slot="box">
+          <li>[[Date and event after the reading day]]</li>
+          <li>[[...]]</li>
+        </ul>
+        <p class="src"></p>
+      </article>
+      <!-- end -->
+      <article data-claims="">
+        <!-- normal type only -->
+        <p class="verdict">[[Light item]]</p>
+        <!-- end -->
+        <h3>[[Headline]]</h3>
+        <div class="body" data-slot="light">
+          <p>[[One true, odd, sourced find, and why it is so]]</p>
+        </div>
+        <p class="src"></p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="note" data-slot="note">[[How this page was made: written last, only what really happened]]</footer>
+  <div class="strip"></div>
+</section>
+
+<section class="sheet sources" id="sources">
+  <h2>[[Sources]]</h2>
+  <p>[[One line: the numbers match the source lines on the page. Date read.]]</p>
+  <!-- newspaper.py fills this list from claims.json. Without the script, write one <li> per source. -->
+  <ol class="source-list"></ol>
+  <div class="one-source"></div>
+</section>
+
+<div id="fit"><b></b><button type="button"></button><button type="button"></button><span></span></div>
+
+<script>
+/* Picks the largest type that fits on one sheet and says so on screen. newspaper.py reads the same result. */
+(function () {
+  var MM = 96 / 25.4, root = document.documentElement, front = document.getElementById("front");
+  var words = root.getAttribute("data-bar").split("|"), bar = document.getElementById("fit"), buttons = bar.querySelectorAll("button");
+  var paper = document.createElement("style");
+  paper.textContent = "@page { margin: 0; size: " + (root.getAttribute("data-paper") === "letter" ? "8.5in 11in" : "A4") + "; }";
+  document.head.appendChild(paper);
+  document.querySelectorAll("h1, h2, h3").forEach(function (h) {   /* keep "12-minute" on one line */
+    h.childNodes.forEach(function (n) { if (n.nodeType === 3) n.data = n.data.replace(/(\d)-(?=[^\W\d])/g, "$1\u2060-\u2060"); });
+  });
+
+  function measure(sheet, reserve) {
+    var cs = getComputedStyle(sheet), box = sheet.getBoundingClientRect(), page = sheet.querySelector(".page");
+    var old = [sheet.style.cssText, page && page.style.cssText];
+    sheet.style.justifyContent = "flex-start";
+    if (page) { page.style.flex = "none"; page.style.justifyContent = "flex-start"; }
+    var right = box.right - parseFloat(cs.paddingRight), end = box.top, wide = 0;
+    var limit = box.top + parseFloat(cs.getPropertyValue("--h")) * MM - parseFloat(cs.paddingBottom) - reserve * MM;
+    sheet.querySelectorAll("*").forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (!r.height) return;
+      end = Math.max(end, r.bottom);
+      wide = Math.max(wide, r.right - right, el.clientWidth && el.scrollWidth - el.clientWidth > 2 ? el.scrollWidth - el.clientWidth : 0);
+    });
+    var items = [].map.call(sheet.querySelectorAll("article"), function (a) {
+      var last = a.lastElementChild ? a.lastElementChild.getBoundingClientRect().bottom : 0, h = a.querySelector("h2, h3");
+      return { title: h ? h.textContent.trim() : "?", row: a.parentElement.className, height: +((last - a.getBoundingClientRect().top) / MM).toFixed(1) };
+    });
+    sheet.style.cssText = old[0]; if (page) page.style.cssText = old[1];
+    return { id: sheet.id, free: +((limit - end) / MM).toFixed(1), wide: +(wide / MM).toFixed(1), items: items };
+  }
+
+  function fit() {
+    var num = function (name) { return parseFloat(root.getAttribute(name)) || 0; };
+    var large = root.getAttribute("data-type") === "large", min = num("data-min"), css = root.style, plain = large ? 1.3 : 1.34, now;
+    var least = Math.max(large ? 13.5 : 10, min), size = Math.max(large ? 17 : 12, min + 1);
+    if (min) { css.setProperty("--min", min + "pt"); css.setProperty("--floor", min + "pt"); }
+    css.setProperty("--strip", num("data-strip") + "mm");
+    css.setProperty("--lh", plain);
+    /* Below "least" the words are too many. It still shrinks a little, so that nobody gets a second sheet. */
+    for (; ; size -= .25) {
+      css.setProperty("--t", size);
+      now = measure(front, 3);
+      if (now.free >= 0 && now.wide <= .5 || size <= least - 2) break;
+    }
+    /* Room left over goes into the lines first, then evenly between the stories. */
+    for (var lh = plain + .02; now.free > 6 && lh <= 1.48; lh += .02) {
+      css.setProperty("--lh", lh);
+      if (measure(front, 3).free < 3) { css.setProperty("--lh", lh - .02); break; }
+    }
+    var list = document.getElementById("sources"), pt = Math.max(12, min), back;
+    do { css.setProperty("--list", pt + "pt"); back = measure(list, 3); pt -= .5; } while (back.free < 0 && pt >= Math.max(9, min));
+    var state = now.wide > .5 ? 2 : now.free < 0 || size < least ? 1 : 0;
+    root.setAttribute("data-fit", JSON.stringify({ size: size, least: least, front: now, sources: back }));
+    bar.querySelector("b").textContent = words[state] + (state === 2 ? "" : " (" + size + " pt)");
+  }
+  buttons[0].textContent = words[3]; buttons[1].textContent = words[4]; bar.querySelector("span").textContent = root.getAttribute("data-back") === "yes" ? words[5].replace(/\b1\b/, "2") : words[5];
+  buttons[0].onclick = function () { print(); };
+  buttons[1].onclick = function () { root.setAttribute("data-look", root.getAttribute("data-look") === "calm" ? "loud" : "calm"); fit(); };
+  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();
+</script>
+</body>
+</html>
